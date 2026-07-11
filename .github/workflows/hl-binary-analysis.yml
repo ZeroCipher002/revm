@@ -1,0 +1,112 @@
+name: Temporary Hyperliquid binary analysis
+
+on:
+  push:
+    branches:
+      - analysis/hl-node-100-vs-101
+    paths:
+      - .github/workflows/hl-binary-analysis.yml
+      - tools/hl_binary_analyze.py.zlib.b64
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hl-node-100-vs-101
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out analysis branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install analysis dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binutils file gnupg curl ca-certificates python3-venv jq
+          python3 -m venv .hl-analysis-venv
+          .hl-analysis-venv/bin/pip install --disable-pip-version-check --no-cache-dir capstone==5.0.6 pyelftools==0.32
+
+      - name: Download and authenticate v100 and v101
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p .hl-binaries analysis-output
+
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
+            --dump-header analysis-output/http-v100.headers \
+            --output .hl-binaries/hl-node-100 \
+            https://binaries.hyperliquid.xyz/Mainnet/100/hl-node
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
+            --dump-header analysis-output/http-v101.headers \
+            --output .hl-binaries/hl-node-101 \
+            https://binaries.hyperliquid.xyz/Mainnet/101/hl-node
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
+            --output .hl-binaries/hl-node-100.asc \
+            https://binaries.hyperliquid.xyz/Mainnet/100/hl-node.asc
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 20 \
+            --output .hl-binaries/hl-node-101.asc \
+            https://binaries.hyperliquid.xyz/Mainnet/101/hl-node.asc
+
+          for branch in main master; do
+            if curl --fail --location --retry 3 --retry-all-errors \
+              --output .hl-binaries/pub_key.asc \
+              "https://raw.githubusercontent.com/hyperliquid-dex/node/${branch}/pub_key.asc"; then
+              break
+            fi
+          done
+          test -s .hl-binaries/pub_key.asc
+
+          chmod 0755 .hl-binaries/hl-node-100 .hl-binaries/hl-node-101
+          gpg --batch --import .hl-binaries/pub_key.asc >analysis-output/gpg-import.txt 2>&1
+          gpg --batch --verify .hl-binaries/hl-node-100.asc .hl-binaries/hl-node-100 >analysis-output/gpg-v100.txt 2>&1
+          gpg --batch --verify .hl-binaries/hl-node-101.asc .hl-binaries/hl-node-101 >analysis-output/gpg-v101.txt 2>&1
+
+          sha256sum .hl-binaries/hl-node-100 .hl-binaries/hl-node-101 | tee analysis-output/sha256sums.txt
+          sha1sum .hl-binaries/hl-node-100 .hl-binaries/hl-node-101 | tee analysis-output/sha1sums.txt
+          stat --printf='%n %s bytes\n' .hl-binaries/hl-node-100 .hl-binaries/hl-node-101 | tee analysis-output/sizes.txt
+          file .hl-binaries/hl-node-100 .hl-binaries/hl-node-101 | tee analysis-output/file-types.txt
+
+      - name: Perform ELF, function, string, dependency, CLI, and nonce analysis
+        shell: bash
+        run: |
+          set -euxo pipefail
+          .hl-analysis-venv/bin/python - <<'PY'
+          import base64, zlib
+          from pathlib import Path
+          src = Path("tools/hl_binary_analyze.py.zlib.b64").read_text().strip()
+          Path("/tmp/hl_binary_analyze.py").write_bytes(zlib.decompress(base64.b64decode(src)))
+          PY
+          .hl-analysis-venv/bin/python /tmp/hl_binary_analyze.py \
+            .hl-binaries/hl-node-100 .hl-binaries/hl-node-101 \
+            --outdir analysis-output \
+            --gpg-old valid --gpg-new valid \
+            | tee analysis-output/analyzer-console.txt
+          gzip -9 -k analysis-output/report.json
+
+      - name: Upload complete analysis artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hl-node-100-vs-101-analysis
+          path: |
+            analysis-output/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Commit human-readable results to the temporary branch
+        shell: bash
+        run: |
+          set -euxo pipefail
+          rm -f analysis-output/report.json
+          git config user.name "hl-binary-analysis[bot]"
+          git config user.email "hl-binary-analysis@users.noreply.github.com"
+          git add analysis-output
+          git commit -m "analysis: compare Hyperliquid hl-node 100 and 101"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
