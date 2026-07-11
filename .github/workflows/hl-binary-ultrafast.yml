@@ -1,0 +1,152 @@
+name: Temporary stock-tool Hyperliquid binary diff
+
+on:
+  push:
+    branches:
+      - analysis/hl-node-100-vs-101
+    paths:
+      - .github/workflows/hl-binary-ultrafast.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hl-node-100-vs-101-ultrafast
+  cancel-in-progress: false
+
+jobs:
+  diff:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Download, authenticate, and inspect
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p .hl-ultra ultra-output/sections
+          for v in 100 101; do
+            curl --fail --location --retry 5 --retry-all-errors \
+              --output ".hl-ultra/hl-node-${v}" \
+              "https://binaries.hyperliquid.xyz/Mainnet/${v}/hl-node"
+            curl --fail --location --retry 5 --retry-all-errors \
+              --output ".hl-ultra/hl-node-${v}.asc" \
+              "https://binaries.hyperliquid.xyz/Mainnet/${v}/hl-node.asc"
+          done
+          curl --fail --location --retry 5 --retry-all-errors \
+            --output .hl-ultra/pub_key.asc \
+            https://raw.githubusercontent.com/hyperliquid-dex/node/main/pub_key.asc
+          gpg --batch --import .hl-ultra/pub_key.asc >ultra-output/gpg-import.txt 2>&1
+          for v in 100 101; do
+            gpg --batch --verify ".hl-ultra/hl-node-${v}.asc" ".hl-ultra/hl-node-${v}" \
+              >"ultra-output/gpg-v${v}.txt" 2>&1
+            chmod 0755 ".hl-ultra/hl-node-${v}"
+            sha256sum ".hl-ultra/hl-node-${v}" >"ultra-output/sha256-v${v}.txt"
+            sha1sum ".hl-ultra/hl-node-${v}" >"ultra-output/sha1-v${v}.txt"
+            stat --printf='%s\n' ".hl-ultra/hl-node-${v}" >"ultra-output/size-v${v}.txt"
+            file ".hl-ultra/hl-node-${v}" >"ultra-output/file-v${v}.txt"
+            readelf -hW ".hl-ultra/hl-node-${v}" >"ultra-output/elf-header-v${v}.txt"
+            readelf -SW ".hl-ultra/hl-node-${v}" >"ultra-output/sections-v${v}.txt"
+            readelf -nW ".hl-ultra/hl-node-${v}" >"ultra-output/notes-v${v}.txt"
+            readelf -dW ".hl-ultra/hl-node-${v}" >"ultra-output/dynamic-v${v}.txt"
+            readelf -lW ".hl-ultra/hl-node-${v}" >"ultra-output/program-headers-v${v}.txt"
+            readelf -Ws ".hl-ultra/hl-node-${v}" >"ultra-output/symbols-v${v}.txt"
+            (ldd ".hl-ultra/hl-node-${v}" || true) >"ultra-output/ldd-v${v}.txt" 2>&1
+            (timeout 8s ".hl-ultra/hl-node-${v}" --version || true) >"ultra-output/version-v${v}.txt" 2>&1
+            (timeout 8s ".hl-ultra/hl-node-${v}" --help || true) >"ultra-output/help-v${v}.txt" 2>&1
+            strings -a -n 4 ".hl-ultra/hl-node-${v}" | LC_ALL=C sort -u >"ultra-output/strings-v${v}.txt"
+            for section in .text .rodata .data .data.rel.ro .eh_frame .gcc_except_table .dynstr .dynsym; do
+              safe="${section#.}"
+              objcopy --dump-section "${section}=ultra-output/sections/v${v}-${safe}.bin" ".hl-ultra/hl-node-${v}" 2>/dev/null || true
+              if test -f "ultra-output/sections/v${v}-${safe}.bin"; then
+                sha256sum "ultra-output/sections/v${v}-${safe}.bin" >"ultra-output/sections/v${v}-${safe}.sha256"
+                stat --printf='%s\n' "ultra-output/sections/v${v}-${safe}.bin" >"ultra-output/sections/v${v}-${safe}.size"
+                rm "ultra-output/sections/v${v}-${safe}.bin"
+              fi
+            done
+          done
+
+          comm -13 ultra-output/strings-v100.txt ultra-output/strings-v101.txt >ultra-output/strings-added-all.txt
+          comm -23 ultra-output/strings-v100.txt ultra-output/strings-v101.txt >ultra-output/strings-removed-all.txt
+          pattern='nonce|replay|expires.?after|timestamp|api[ _-]?wallet|agent[ _-]?wallet|system[ _-]?(tx|nonce)|core.?writer|sequence|seqno|duplicate|already[ _-]?(used|seen)|too[ _-]?(old|new|low|high)|prun|signer|signature|mempool|evm.?user|action.?hash'
+          grep -Eai "$pattern" ultra-output/strings-added-all.txt >ultra-output/nonce-strings-added.txt || true
+          grep -Eai "$pattern" ultra-output/strings-removed-all.txt >ultra-output/nonce-strings-removed.txt || true
+          grep -Eai "$pattern" ultra-output/strings-v100.txt >ultra-output/nonce-strings-v100.txt || true
+          grep -Eai "$pattern" ultra-output/strings-v101.txt >ultra-output/nonce-strings-v101.txt || true
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import difflib, hashlib, json, re
+
+          out = Path('ultra-output')
+          source_re = re.compile(r'(?:[A-Za-z0-9_.@+:-]+[/\\])+(?:src[/\\])?[A-Za-z0-9_.@+ -]+\.rs(?::\d+(?::\d+)?)?', re.I)
+          def lines(name):
+              return (out / name).read_text(errors='replace').splitlines()
+          def sources(v):
+              return sorted({m.group(0) for s in lines(f'strings-v{v}.txt') for m in source_re.finditer(s)})
+          s100, s101 = set(sources(100)), set(sources(101))
+          (out/'source-paths-v100.txt').write_text('\n'.join(sorted(s100)))
+          (out/'source-paths-v101.txt').write_text('\n'.join(sorted(s101)))
+          (out/'source-paths-added.txt').write_text('\n'.join(sorted(s101-s100)))
+          (out/'source-paths-removed.txt').write_text('\n'.join(sorted(s100-s101)))
+
+          def diff_file(a, b, target):
+              d = difflib.unified_diff(lines(a), lines(b), fromfile=a, tofile=b, lineterm='')
+              (out/target).write_text('\n'.join(d))
+          for stem in ('elf-header','sections','notes','dynamic','program-headers','symbols','ldd','version','help','nonce-strings'):
+              diff_file(f'{stem}-v100.txt', f'{stem}-v101.txt', f'{stem}.diff')
+
+          size100 = int((out/'size-v100.txt').read_text())
+          size101 = int((out/'size-v101.txt').read_text())
+          sha100 = (out/'sha256-v100.txt').read_text().split()[0]
+          sha101 = (out/'sha256-v101.txt').read_text().split()[0]
+          report = {
+              'v100': {'size': size100, 'sha256': sha100},
+              'v101': {'size': size101, 'sha256': sha101},
+              'size_delta': size101-size100,
+              'nonce_strings_added': lines('nonce-strings-added.txt'),
+              'nonce_strings_removed': lines('nonce-strings-removed.txt'),
+              'source_paths_added': lines('source-paths-added.txt'),
+              'source_paths_removed': lines('source-paths-removed.txt'),
+          }
+          (out/'ultrafast.json').write_text(json.dumps(report, indent=2, sort_keys=True))
+          summary = [
+              '# Stock-tool Hyperliquid hl-node v100 → v101 diff', '',
+              f"- v100: {size100:,} bytes; SHA-256 `{sha100}`",
+              f"- v101: {size101:,} bytes; SHA-256 `{sha101}`",
+              f"- Size delta: {size101-size100:+,} bytes ({(size101/size100-1)*100:.4f}%)", '',
+              '## Added nonce/replay-related strings', ''
+          ]
+          summary += [f'- `{x.replace(chr(96), chr(92)+chr(96))}`' for x in report['nonce_strings_added']] or ['- None']
+          summary += ['', '## Removed nonce/replay-related strings', '']
+          summary += [f'- `{x.replace(chr(96), chr(92)+chr(96))}`' for x in report['nonce_strings_removed']] or ['- None']
+          summary += ['', '## Added Rust source paths', '']
+          summary += [f'- `{x}`' for x in report['source_paths_added']] or ['- None']
+          summary += ['', '## Removed Rust source paths', '']
+          summary += [f'- `{x}`' for x in report['source_paths_removed']] or ['- None']
+          (out/'README.md').write_text('\n'.join(summary))
+          PY
+
+          rm ultra-output/strings-v100.txt ultra-output/strings-v101.txt \
+             ultra-output/strings-added-all.txt ultra-output/strings-removed-all.txt
+
+      - name: Upload stock-tool artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: hl-node-100-vs-101-stock-tool
+          path: ultra-output/
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Commit compact results
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git config user.name "hl-binary-stock-analysis[bot]"
+          git config user.email "hl-binary-stock-analysis@users.noreply.github.com"
+          git add ultra-output
+          git commit -m "analysis: stock-tool Hyperliquid binary diff"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
