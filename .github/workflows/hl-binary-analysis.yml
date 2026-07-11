@@ -7,12 +7,18 @@ on:
     paths:
       - .github/workflows/hl-binary-analysis.yml
       - tools/hl_binary_analyze.py.zlib.b64
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/hl-binary-analysis.yml
+      - tools/hl_binary_analyze.py.zlib.b64
 
 permissions:
   contents: write
 
 concurrency:
-  group: hl-node-100-vs-101
+  group: hl-node-100-vs-101-${{ github.event_name }}
   cancel-in-progress: false
 
 jobs:
@@ -101,6 +107,7 @@ jobs:
           retention-days: 7
 
       - name: Commit human-readable results to the temporary branch
+        if: github.event_name == 'push'
         shell: bash
         run: |
           set -euxo pipefail
