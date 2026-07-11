@@ -1,0 +1,127 @@
+name: Temporary targeted Hyperliquid nonce scan
+
+on:
+  push:
+    branches:
+      - analysis/hl-node-100-vs-101
+    paths:
+      - .github/workflows/hl-binary-fast.yml
+      - tools/hl_binary_fast.py
+
+permissions:
+  contents: write
+
+concurrency:
+  group: hl-node-100-vs-101-fast
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          set -euxo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gnupg curl ca-certificates python3-venv
+          python3 -m venv .fast-venv
+          .fast-venv/bin/pip install --disable-pip-version-check --no-cache-dir capstone==5.0.6 pyelftools==0.32
+
+      - name: Download and authenticate binaries
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p .hl-fast-binaries fast-output
+          curl --fail --location --retry 5 --retry-all-errors --output .hl-fast-binaries/hl-node-100 https://binaries.hyperliquid.xyz/Mainnet/100/hl-node
+          curl --fail --location --retry 5 --retry-all-errors --output .hl-fast-binaries/hl-node-101 https://binaries.hyperliquid.xyz/Mainnet/101/hl-node
+          curl --fail --location --retry 5 --retry-all-errors --output .hl-fast-binaries/hl-node-100.asc https://binaries.hyperliquid.xyz/Mainnet/100/hl-node.asc
+          curl --fail --location --retry 5 --retry-all-errors --output .hl-fast-binaries/hl-node-101.asc https://binaries.hyperliquid.xyz/Mainnet/101/hl-node.asc
+          curl --fail --location --retry 5 --retry-all-errors --output .hl-fast-binaries/pub_key.asc https://raw.githubusercontent.com/hyperliquid-dex/node/main/pub_key.asc
+          gpg --batch --import .hl-fast-binaries/pub_key.asc >fast-output/gpg-import.txt 2>&1
+          gpg --batch --verify .hl-fast-binaries/hl-node-100.asc .hl-fast-binaries/hl-node-100 >fast-output/gpg-v100.txt 2>&1
+          gpg --batch --verify .hl-fast-binaries/hl-node-101.asc .hl-fast-binaries/hl-node-101 >fast-output/gpg-v101.txt 2>&1
+          chmod 0755 .hl-fast-binaries/hl-node-100 .hl-fast-binaries/hl-node-101
+
+      - name: Run targeted xref analysis
+        shell: bash
+        run: |
+          set -euxo pipefail
+          .fast-venv/bin/python tools/hl_binary_fast.py \
+            .hl-fast-binaries/hl-node-100 \
+            .hl-fast-binaries/hl-node-101 \
+            --out fast-output/fast.json \
+            | tee fast-output/console.txt
+
+      - name: Render concise report
+        shell: bash
+        run: |
+          set -euxo pipefail
+          .fast-venv/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+
+          report = json.loads(Path('fast-output/fast.json').read_text())
+          lines = ['# Targeted Hyperliquid hl-node 100 → 101 nonce scan', '']
+          lines += [
+              '## Identity', '',
+              f"- v100 size: {report['old']['size']:,} bytes; SHA-256 `{report['old']['sha256']}`",
+              f"- v101 size: {report['new']['size']:,} bytes; SHA-256 `{report['new']['sha256']}`",
+              f"- Delta: {report['new']['size'] - report['old']['size']:+,} bytes",
+              '', '## Section changes', ''
+          ]
+          for section in sorted(report['section_diff'], key=lambda item: abs(item['delta']), reverse=True):
+              if section['delta'] or not section['identical']:
+                  lines.append(
+                      f"- `{section['name']}`: {section['old_size']} → {section['new_size']} "
+                      f"({section['delta']:+,}); identical={section['identical']}"
+                  )
+          for key, title in [('added', 'Added nonce/replay strings'), ('removed', 'Removed nonce/replay strings')]:
+              lines += ['', f'## {title}', '']
+              values = report['nonce_strings'][key]
+              if not values:
+                  lines.append('- None')
+              else:
+                  lines.extend(f"- `{value.replace('`', '\\`')}`" for value in values)
+          for key, title in [('added', 'Added Rust source paths'), ('removed', 'Removed Rust source paths')]:
+              lines += ['', f'## {title}', '']
+              values = report['source_paths'][key]
+              if not values:
+                  lines.append('- None')
+              else:
+                  lines.extend(f"- `{value.replace('`', '\\`')}`" for value in values)
+          lines += ['', '## Nonce/replay function pairs', '']
+          for index, pair in enumerate(report['nonce_functions']['pairs'], 1):
+              lines.append(f"### Pair {index}: score={pair.get('score')}")
+              for side in ('old', 'new'):
+                  function = pair.get(side)
+                  if function is None:
+                      lines.append(f'- {side}: absent')
+                      continue
+                  refs = sorted({ref['text'] for ref in function['refs']})
+                  lines.append(
+                      f"- {side}: `0x{function['start']:x}`, size {function['size']}, "
+                      f"refs: {' | '.join(refs)}"
+                  )
+              diff = pair.get('diff') or []
+              if diff:
+                  lines += ['```diff', *diff[:300], '```']
+          Path('fast-output/fast-summary.md').write_text('\n'.join(lines))
+          PY
+          gzip -9 -k fast-output/fast.json
+          rm fast-output/fast.json
+
+      - name: Commit results to temporary branch
+        shell: bash
+        run: |
+          set -euxo pipefail
+          git config user.name "hl-binary-fast-analysis[bot]"
+          git config user.email "hl-binary-fast-analysis@users.noreply.github.com"
+          git add fast-output
+          git commit -m "analysis: targeted Hyperliquid nonce scan"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
