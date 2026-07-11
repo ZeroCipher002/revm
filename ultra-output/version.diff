@@ -1,0 +1,8 @@
+--- version-v100.txt
++++ version-v101.txt
+@@ -1,3 +1,3 @@
+-+ timeout 8s .hl-ultra/hl-node-100 --version
+-hl-node 539a9cb6a346ab1e387ef84b0c0263c14a38e0a2|2026-07-04 15:16:56 +0800|uncommitted=false2026-07-11T10:45:48.805Z WARN >>> hl-node-100 @@ 
+++ timeout 8s .hl-ultra/hl-node-101 --version
++hl-node a96d322f17b7b391980f0863c1b8d55ac624e5a3|2026-07-11 13:51:16 +0800|uncommitted=false2026-07-11T10:45:53.722Z WARN >>> hl-node-101 @@ 
+ 
