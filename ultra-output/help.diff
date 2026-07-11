@@ -1,0 +1,15 @@
+--- help-v100.txt
++++ help-v101.txt
+@@ -1,9 +1,9 @@
+-+ timeout 8s .hl-ultra/hl-node-100 --help
+-2026-07-11T10:45:48.812Z WARN >>> hl-node-100 @@ hl-node 539a9cb6a346ab1e387ef84b0c0263c14a38e0a2|2026-07-04 15:16:56 +0800|uncommitted=false
+++ timeout 8s .hl-ultra/hl-node-101 --help
++2026-07-11T10:45:53.728Z WARN >>> hl-node-101 @@ hl-node a96d322f17b7b391980f0863c1b8d55ac624e5a3|2026-07-11 13:51:16 +0800|uncommitted=false
+ Reference implementation of Hyperliquid protocol
+ 
+ USAGE:
+-    hl-node-100 [OPTIONS] --chain <chain> <SUBCOMMAND>
++    hl-node-101 [OPTIONS] --chain <chain> <SUBCOMMAND>
+ 
+ FLAGS:
+     -h, --help       Prints help information

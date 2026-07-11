@@ -1,0 +1,14 @@
+--- elf-header-v100.txt
++++ elf-header-v101.txt
+@@ -8,9 +8,9 @@
+   Type:                              DYN (Position-Independent Executable file)
+   Machine:                           Advanced Micro Devices X86-64
+   Version:                           0x1
+-  Entry point address:               0x1324980
++  Entry point address:               0x13525c0
+   Start of program headers:          64 (bytes into file)
+-  Start of section headers:          92638016 (bytes into file)
++  Start of section headers:          93390112 (bytes into file)
+   Flags:                             0x0
+   Size of this header:               64 (bytes)
+   Size of program headers:           56 (bytes)

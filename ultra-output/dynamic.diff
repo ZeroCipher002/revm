@@ -1,0 +1,42 @@
+--- dynamic-v100.txt
++++ dynamic-v101.txt
+@@ -1,5 +1,5 @@
+ 
+-Dynamic section at offset 0x583dbc8 contains 33 entries:
++Dynamic section at offset 0x58f5528 contains 33 entries:
+   Tag        Type                         Name/Value
+  0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+  0x0000000000000001 (NEEDED)             Shared library: [libssl.so.3]
+@@ -12,24 +12,24 @@
+  0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+  0x0000000000000015 (DEBUG)              0x0
+  0x0000000000000007 (RELA)               0x6be8
+- 0x0000000000000008 (RELASZ)             1932768 (bytes)
++ 0x0000000000000008 (RELASZ)             1939560 (bytes)
+  0x0000000000000009 (RELAENT)            24 (bytes)
+- 0x000000006ffffff9 (RELACOUNT)          79343
+- 0x0000000000000017 (JMPREL)             0x1de9c8
++ 0x000000006ffffff9 (RELACOUNT)          79626
++ 0x0000000000000017 (JMPREL)             0x1e0450
+  0x0000000000000002 (PLTRELSZ)           6672 (bytes)
+- 0x0000000000000003 (PLTGOT)             0x584ad48
++ 0x0000000000000003 (PLTGOT)             0x5902710
+  0x0000000000000014 (PLTREL)             RELA
+  0x0000000000000006 (SYMTAB)             0x340
+  0x000000000000000b (SYMENT)             24 (bytes)
+  0x0000000000000005 (STRTAB)             0x3af0
+  0x000000000000000a (STRSZ)              12533 (bytes)
+  0x000000006ffffef5 (GNU_HASH)           0x3ad0
+- 0x0000000000000019 (INIT_ARRAY)         0x5732c00
++ 0x0000000000000019 (INIT_ARRAY)         0x57e9280
+  0x000000000000001b (INIT_ARRAYSZ)       1344 (bytes)
+- 0x000000000000001a (FINI_ARRAY)         0x5732bf8
++ 0x000000000000001a (FINI_ARRAY)         0x57e9278
+  0x000000000000001c (FINI_ARRAYSZ)       8 (bytes)
+- 0x000000000000000c (INIT)               0x572ff60
+- 0x000000000000000d (FINI)               0x572ff7c
++ 0x000000000000000c (INIT)               0x57e65e0
++ 0x000000000000000d (FINI)               0x57e65fc
+  0x000000006ffffff0 (VERSYM)             0x3310
+  0x000000006ffffffe (VERNEED)            0x370c
+  0x000000006fffffff (VERNEEDNUM)         7

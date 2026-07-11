@@ -1,0 +1,54 @@
+name: Temporary analysis run monitor
+
+on:
+  push:
+    branches:
+      - analysis/hl-node-100-vs-101
+    paths:
+      - .github/workflows/hl-analysis-monitor.yml
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  monitor:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Capture branch workflow runs and jobs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p run-monitor
+          sleep 30
+          api="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs?branch=analysis%2Fhl-node-100-vs-101&per_page=100"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "$api" > run-monitor/runs.json
+          python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          runs = json.loads(Path('run-monitor/runs.json').read_text()).get('workflow_runs', [])
+          rows=[]
+          for run in runs:
+              if run.get('head_branch') != 'analysis/hl-node-100-vs-101':
+                  continue
+              rows.append({k: run.get(k) for k in ('id','name','event','status','conclusion','head_sha','run_number','created_at','updated_at','html_url','jobs_url','artifacts_url')})
+          Path('run-monitor/summary.json').write_text(json.dumps(rows, indent=2, sort_keys=True))
+          md=['# Temporary analysis workflow status','', '| ID | Name | Event | Status | Conclusion | Head |', '|---:|---|---|---|---|---|']
+          for r in rows:
+              md.append(f"| {r['id']} | {r['name']} | {r['event']} | {r['status']} | {r['conclusion']} | `{(r['head_sha'] or '')[:12]}` |")
+          Path('run-monitor/README.md').write_text('\n'.join(md))
+          PY
+          git config user.name "hl-analysis-monitor[bot]"
+          git config user.email "hl-analysis-monitor@users.noreply.github.com"
+          git add run-monitor
+          git commit -m "analysis: capture workflow run status"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

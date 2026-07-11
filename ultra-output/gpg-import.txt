@@ -1,0 +1,6 @@
+gpg: directory '/home/runner/.gnupg' created
+gpg: keybox '/home/runner/.gnupg/pubring.kbx' created
+gpg: /home/runner/.gnupg/trustdb.gpg: trustdb created
+gpg: key 03254A9349F1820B: public key "Hyperliquid <notices@hyperfoundation.org>" imported
+gpg: Total number processed: 1
+gpg:               imported: 1

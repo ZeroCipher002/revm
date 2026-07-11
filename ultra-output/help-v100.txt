@@ -1,0 +1,32 @@
++ timeout 8s .hl-ultra/hl-node-100 --help
+2026-07-11T10:45:48.812Z WARN >>> hl-node-100 @@ hl-node 539a9cb6a346ab1e387ef84b0c0263c14a38e0a2|2026-07-04 15:16:56 +0800|uncommitted=false
+Reference implementation of Hyperliquid protocol
+
+USAGE:
+    hl-node-100 [OPTIONS] --chain <chain> <SUBCOMMAND>
+
+FLAGS:
+    -h, --help       Prints help information
+    -V, --version    Prints version information
+
+OPTIONS:
+        --chain <chain>    
+        --key <key>        
+
+SUBCOMMANDS:
+    approve-non-expiring-agent    
+    change-validator-profile      
+    check-reachability            
+    compute-l4-snapshots          
+    compute-referrer-states       
+    delegate                      
+    help                          Prints this message or the help of the given subcommand(s)
+    print-address                 
+    run-non-validator             
+    run-validator                 
+    send-signed-action            
+    send-slack-alert              
+    staking-deposit               
+    staking-withdrawal            
+    translate-abci-state          
+
